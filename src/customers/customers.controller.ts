@@ -7,9 +7,11 @@ import {
   Param,
   Delete,
   Query as QueryDecorator,
+  Res,
   UseFilters,
   UseGuards,
 } from "@nestjs/common";
+import { Response } from "express";
 import { CustomersService } from "./customers.service";
 import { CreateCustomerDto } from "./dto/create-customer.dto";
 import { UpdateCustomerDto } from "./dto/update-customer.dto";
@@ -18,6 +20,7 @@ import { CustomersReadService } from './customers-read.service';
 import { Query } from '../database-reads/read-query';
 import { ReadAuthGuard, ReadRoles } from '../database-reads/read-auth.guard';
 import { ReadErrorFilter } from '../database-reads/read-error.filter';
+import { SuperAdminGuard } from '../auth/super-admin.guard';
 
 @Controller("api/v1/customers")
 export class CustomersController {
@@ -68,5 +71,16 @@ export class CustomersController {
   @Delete(":id")
   deleteCustomer(@Param("id") customerId: string): Promise<void> {
     return this.customersService.delete(customerId);
+  }
+
+  @Delete(":customerId/addresses/:addressId")
+  @UseGuards(SuperAdminGuard)
+  async deleteAddress(
+    @Param("customerId") customerId: string,
+    @Param("addressId") addressId: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    await this.customersService.deleteAddress(customerId, addressId);
+    response.status(204).end();
   }
 }

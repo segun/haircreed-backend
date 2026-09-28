@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
@@ -89,6 +90,15 @@ export class ReceiptsController {
       "Content-Length": result.buffer.length,
     });
     response.status(200).end(result.buffer);
+  }
+
+  @Delete(":receiptId")
+  async delete(
+    @Param("receiptId") receiptId: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    await this.receiptsService.deleteReceipt(receiptId);
+    response.status(204).end();
   }
 }
 

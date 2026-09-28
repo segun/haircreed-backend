@@ -69,12 +69,7 @@ export class ReceiptsService {
     }
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const receiptsResponse = await db.query({ Receipts: {} });
-      const receiptNumber =
-        receiptsResponse.Receipts.reduce(
-          (maximum, receipt) => Math.max(maximum, receipt.receiptNumber),
-          0,
-        ) + 1;
+      const receiptNumber = await db.allocateReceiptNumber();
       const receiptId = id();
       const now = Date.now();
       const receiptData = {
@@ -124,6 +119,11 @@ export class ReceiptsService {
       code: "ALLOCATION_CONFLICT",
       fieldErrors: {},
     });
+  }
+
+  async deleteReceipt(receiptId: string): Promise<void> {
+    await this.findById(receiptId);
+    await db.transact([db.tx.Receipts[receiptId].delete()]);
   }
 
   async send(

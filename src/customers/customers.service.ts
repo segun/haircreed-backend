@@ -134,4 +134,11 @@ export class CustomersService {
 
     await db.transact(txs);
   }
+
+  async deleteAddress(customerId: string, addressId: string): Promise<void> {
+    const deleted = await db.deleteCustomerAddress(customerId, addressId);
+    if (!deleted) {
+      throw new NotFoundException("Customer address not found");
+    }
+  }
 }

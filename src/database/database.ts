@@ -394,6 +394,88 @@ export const db = {
     }
     return result;
   },
+  async allocateReceiptNumber(): Promise<number> {
+    const connection = await getPool().getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.query(
+        'UPDATE `ReceiptNumberSequence` SET `lastAllocated` = `lastAllocated` + 1 WHERE `id` = 1',
+      );
+      const [rows] = await connection.query<RowDataPacket[]>(
+        'SELECT `lastAllocated` FROM `ReceiptNumberSequence` WHERE `id` = 1',
+      );
+      if (!rows[0]) {
+        throw new Error('Receipt number sequence is not initialized');
+      }
+      await connection.commit();
+      return Number(rows[0].lastAllocated);
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  },
+  async deleteCustomerAddress(
+    customerId: string,
+    addressId: string,
+  ): Promise<boolean> {
+    const connection = await getPool().getConnection();
+    try {
+      await connection.beginTransaction();
+      const [customers] = await connection.query<RowDataPacket[]>(
+        'SELECT `id` FROM `Customers` WHERE `id` = ? FOR UPDATE',
+        [customerId],
+      );
+      if (!customers[0]) {
+        await connection.commit();
+        return false;
+      }
+
+      const [addresses] = await connection.query<RowDataPacket[]>(
+        'SELECT `id`, `isPrimary` FROM `CustomerAddress` WHERE `id` = ? AND `customerId` = ? FOR UPDATE',
+        [addressId, customerId],
+      );
+      const address = addresses[0];
+      if (!address) {
+        await connection.commit();
+        return false;
+      }
+
+      let replacementAddressId: string | undefined;
+      if (Boolean(address.isPrimary)) {
+        const [remainingAddresses] = await connection.query<RowDataPacket[]>(
+          'SELECT `id` FROM `CustomerAddress` WHERE `customerId` = ? AND `id` <> ? ORDER BY `createdAt` ASC, `id` ASC LIMIT 1 FOR UPDATE',
+          [customerId, addressId],
+        );
+        replacementAddressId = remainingAddresses[0]?.id;
+      }
+
+      const [deleted] = await connection.query<ResultSetHeader>(
+        'DELETE FROM `CustomerAddress` WHERE `id` = ? AND `customerId` = ?',
+        [addressId, customerId],
+      );
+      if (deleted.affectedRows !== 1) {
+        await connection.rollback();
+        return false;
+      }
+
+      if (replacementAddressId) {
+        await connection.query(
+          'UPDATE `CustomerAddress` SET `isPrimary` = TRUE WHERE `id` = ? AND `customerId` = ?',
+          [replacementAddressId, customerId],
+        );
+      }
+
+      await connection.commit();
+      return true;
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  },
   async transact(input: TransactionChunk | TransactionChunk[]): Promise<void> {
     const chunks = Array.isArray(input) ? input : [input];
     const connection = await getPool().getConnection();
