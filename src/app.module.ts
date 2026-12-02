@@ -17,6 +17,7 @@ import { ProductsModule } from './products/products.module';
 import { MailModule } from './mail/mail.module';
 import { ReceiptsModule } from './receipts/receipts.module';
 import { ReportsModule } from './reports/reports.module';
+import { InvoicesModule } from './invoices/invoices.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { ReportsModule } from './reports/reports.module';
     MailModule,
     ReceiptsModule,
     ReportsModule,
+    InvoicesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
