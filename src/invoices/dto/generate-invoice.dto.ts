@@ -5,6 +5,7 @@ import {
   IsArray,
   IsDateString,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -80,4 +81,10 @@ export class GenerateInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => InvoiceLineItemDto)
   lineItems: InvoiceLineItemDto[];
+}
+
+export class UpdateInvoiceDto extends GenerateInvoiceDto {
+  @IsInt()
+  @Min(1)
+  version: number;
 }

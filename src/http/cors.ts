@@ -42,7 +42,7 @@ export function configureCors(
     origin: allowedOrigins,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: CORS_ALLOWED_HEADERS,
-    exposedHeaders: ['Content-Disposition', 'Content-Length', 'X-Request-Id'],
+    exposedHeaders: ['Content-Disposition', 'Content-Length', 'X-Request-Id', 'X-Invoice-Id'],
     credentials: true,
   });
 }

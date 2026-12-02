@@ -4,6 +4,10 @@ import { readFileSync } from "fs";
 import PDFDocument = require("pdfkit");
 import { GenerateInvoiceDto } from "./dto/generate-invoice.dto";
 import { CalculatedInvoiceLine } from "./invoice-calculator";
+import {
+  INVOICE_PAYMENT_DETAILS,
+  INVOICE_PAYMENT_NOTE,
+} from "./invoice-payment-details";
 
 const fonts = {
   regular: Uint8Array.from(
@@ -33,6 +37,8 @@ export interface RenderInvoicePayload extends GenerateInvoiceDto {
   reference: string;
   lines: CalculatedInvoiceLine[];
   total: Decimal;
+  paymentDetails?: string;
+  paymentNote?: string;
 }
 
 @Injectable()
@@ -285,13 +291,11 @@ export class InvoiceRendererService {
         totalSize -= 0.5;
         doc.fontSize(totalSize);
       }
-      doc
-        .fillColor(ink)
-        .text(totalText, 493, totalY + 8, {
-          width: 77,
-          align: "right",
-          lineBreak: false,
-        });
+      doc.fillColor(ink).text(totalText, 493, totalY + 8, {
+        width: 77,
+        align: "right",
+        lineBreak: false,
+      });
 
       const paymentY = totalY + 48;
       doc
@@ -304,20 +308,15 @@ export class InvoiceRendererService {
         .fontSize(9)
         .fillColor(ink)
         .text(
-          "CREEDLANE\n5401535339\nProvidusbank\n\nCREEDLANE\n1496038142\nAccessbank",
+          invoice.paymentDetails ?? INVOICE_PAYMENT_DETAILS,
           left,
           paymentY + 16,
           { lineGap: 1 },
         );
-      doc.text(
-        "Kindly send a screenshot and name of sender so we confirm payment.\nIf you will not be making payment now, confirm availability with us before payment is made",
-        left,
-        doc.y + 10,
-        {
-          width,
-          lineGap: 2,
-        },
-      );
+      doc.text(invoice.paymentNote ?? INVOICE_PAYMENT_NOTE, left, doc.y + 10, {
+        width,
+        lineGap: 2,
+      });
       const thankYouY = doc.y + 22;
       doc
         .font("InvoiceItalic")
