@@ -61,7 +61,7 @@ export class GenerateInvoiceDto {
 
   @IsString()
   @Matches(/\S/)
-  @MaxLength(500)
+  @MaxLength(750)
   businessAddress: string;
 
   @IsOptional()

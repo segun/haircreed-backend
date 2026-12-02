@@ -2,6 +2,15 @@ import { BadGatewayException, Injectable } from "@nestjs/common";
 import { readFileSync } from "fs";
 import PDFDocument = require("pdfkit");
 import { ReceiptLineItem } from "../types";
+import {
+  addressWithBusinessEmail,
+  businessEmailFromAddress,
+  DEFAULT_BUSINESS_EMAIL,
+} from "../documents/business-contact";
+import {
+  contactBlockHeight,
+  drawContactBlock,
+} from "../documents/pdf-contact-block";
 
 const receiptFonts = {
   regular: Uint8Array.from(
@@ -71,8 +80,20 @@ export class ReceiptRendererService {
       const muted = "#747474";
       const rule = "#B8B8B8";
       const fill = "#F2F2F2";
+      const pageBottom = 748;
+      const businessAddress = addressWithBusinessEmail(receipt.businessAddress);
+      const contactEmail =
+        businessEmailFromAddress(businessAddress) || DEFAULT_BUSINESS_EMAIL;
       const money = (value: number) =>
         `${receipt.currency}${value.toFixed(2)}`;
+      const addContinuationPage = () => {
+        doc.addPage();
+        doc.font("ReceiptRegular").fontSize(14).fillColor(muted).text(
+          "RECEIPT CONTINUED", pageLeft, 38, { width: pageWidth, align: "right" },
+        );
+        doc.font("ReceiptRegular").fontSize(8).fillColor(ink)
+          .text(`#${receipt.receiptNumber}`, pageLeft, 42);
+      };
 
       doc.fillColor(ink);
 
@@ -85,6 +106,7 @@ export class ReceiptRendererService {
           width: 250,
           characterSpacing: 0.4,
         });
+      const fromY = Math.max(76, doc.y + 8);
 
 
       doc
@@ -92,18 +114,6 @@ export class ReceiptRendererService {
         .fontSize(18)
         .fillColor(muted)
         .text("RECEIPT", 410, 42, { width: 166, align: "right" });
-
-      doc
-        .font("ReceiptRegular")
-        .fontSize(9)
-        .fillColor(ink)
-        .text(receipt.businessName, pageLeft, 98, { width: 245 });
-      doc
-        .fillColor(muted)
-        .text(receipt.businessAddress, pageLeft, 113, {
-          width: 245,
-          lineGap: 3,
-        });
 
       const metadataX = 410;
       const metadataWidth = 166;
@@ -141,11 +151,23 @@ export class ReceiptRendererService {
           year: "numeric",
           timeZone: "UTC",
         }),
-        98,
+        80,
       );
-      drawMetadata("RECEIPT NO.", String(receipt.receiptNumber), 132);
+      drawMetadata("RECEIPT NO.", String(receipt.receiptNumber), 108);
 
-      const sectionY = 204;
+      doc.font("ReceiptRegular").fontSize(9).fillColor(ink)
+        .text(receipt.businessName, pageLeft, fromY, { width: 245 });
+      doc.fillColor(muted).text(businessAddress, pageLeft, doc.y + 2, {
+        width: 245,
+        lineGap: 2,
+      });
+
+      let sectionY = Math.max(139, doc.y + 12);
+      if (sectionY + 70 + 22 + 28 > pageBottom) {
+        addContinuationPage();
+        sectionY = 82;
+      }
+      const sectionPage = doc.page;
       doc
         .font("ReceiptBold")
         .fontSize(8)
@@ -154,20 +176,9 @@ export class ReceiptRendererService {
       doc
         .strokeColor(rule)
         .lineWidth(0.5)
-        .moveTo(pageLeft, sectionY + 13)
-        .lineTo(282, sectionY + 13)
+        .moveTo(pageLeft, sectionY + 11)
+        .lineTo(282, sectionY + 11)
         .stroke();
-      doc
-        .font("ReceiptBold")
-        .fontSize(10)
-        .text(receipt.customerName, pageLeft, sectionY + 25, { width: 246 });
-      doc
-        .font("ReceiptRegular")
-        .fontSize(9)
-        .fillColor(muted)
-        .text(receipt.customerEmail, pageLeft, sectionY + 43, { width: 246 })
-        .text(receipt.customerPhone, pageLeft, sectionY + 59, { width: 246 });
-
       doc
         .font("ReceiptBold")
         .fontSize(8)
@@ -175,38 +186,52 @@ export class ReceiptRendererService {
         .text("PAYMENT", 330, sectionY);
       doc
         .strokeColor(rule)
-        .moveTo(330, sectionY + 13)
-        .lineTo(pageRight, sectionY + 13)
+        .moveTo(330, sectionY + 11)
+        .lineTo(pageRight, sectionY + 11)
         .stroke();
       doc
         .font("ReceiptRegular")
         .fontSize(9)
         .fillColor(muted)
-        .text("Payment received in full.", 330, sectionY + 25, {
+        .text("Payment received in full.", 330, sectionY + 20, {
           width: 246,
           align: "right",
         });
 
-      const tableTop = 300;
+      doc.font("ReceiptBold").fontSize(10).fillColor(ink)
+        .text(receipt.customerName, pageLeft, sectionY + 20, { width: 246 });
+      doc.font("ReceiptRegular").fontSize(9).fillColor(muted)
+        .text(receipt.customerEmail, pageLeft, doc.y + 2, { width: 246 });
+      doc.text(receipt.customerPhone, pageLeft, doc.y + 2, { width: 246 });
+
+      let tableTop = doc.page === sectionPage
+        ? Math.max(sectionY + 70, doc.y + 10)
+        : doc.y + 10;
+      if (tableTop + 22 + 28 > pageBottom) {
+        addContinuationPage();
+        tableTop = 72;
+      }
       const rowHeight = 28;
-      const minimumRows = 8;
-      const firstPageCapacity = 11;
-      const continuationPageCapacity = 19;
-      const columns = [pageLeft, 300, 344, 426, 496, pageRight];
-      const headers = ["DESCRIPTION", "QTY", "UNIT PRICE", "DISCOUNT", "TOTAL"];
-      const alignments: Array<"left" | "center" | "right"> = [
-        "left",
-        "center",
-        "right",
-        "right",
-        "right",
-      ];
+      const firstPageCapacity = Math.max(
+        1,
+        Math.floor((pageBottom - tableTop - 22) / rowHeight),
+      );
+      const continuationPageCapacity = Math.floor((pageBottom - 72 - 22) / rowHeight);
+      const hasDiscount = receipt.lineItems.some((item) => item.discount > 0);
+      const columns = hasDiscount
+        ? [pageLeft, 300, 344, 426, 496, pageRight]
+        : [pageLeft, 306, 350, 464, pageRight];
+      const headers = hasDiscount
+        ? ["DESCRIPTION", "QTY", "UNIT PRICE", "DISCOUNT", "TOTAL"]
+        : ["DESCRIPTION", "QTY", "UNIT PRICE", "TOTAL"];
+      const alignments: Array<"left" | "center" | "right"> = headers.map(
+        (_, index) => (index === 0 ? "left" : index === 1 ? "center" : "right"),
+      );
 
       const drawTable = (
         y: number,
         startIndex: number,
         itemCount: number,
-        visibleRows: number,
       ) => {
         doc.rect(pageLeft, y, pageWidth, 22).fill(fill);
         headers.forEach((header, index) => {
@@ -220,7 +245,7 @@ export class ReceiptRendererService {
             });
         });
 
-        for (let row = 0; row <= visibleRows; row += 1) {
+        for (let row = 0; row <= itemCount; row += 1) {
           const rowY = y + 22 + row * rowHeight;
           doc
             .strokeColor(rule)
@@ -234,7 +259,7 @@ export class ReceiptRendererService {
             .strokeColor(rule)
             .lineWidth(0.45)
             .moveTo(x, y)
-            .lineTo(x, y + 22 + visibleRows * rowHeight)
+            .lineTo(x, y + 22 + itemCount * rowHeight)
             .stroke();
         });
 
@@ -247,7 +272,7 @@ export class ReceiptRendererService {
               lineItem.description,
               String(lineItem.quantity),
               money(lineItem.amount),
-              money(lineItem.discount),
+              ...(hasDiscount ? [money(lineItem.discount)] : []),
               money(receipt.lineTotals[itemIndex]),
             ];
             values.forEach((value, columnIndex) => {
@@ -264,82 +289,86 @@ export class ReceiptRendererService {
             });
           });
 
-        return y + 22 + visibleRows * rowHeight;
+        return y + 22 + itemCount * rowHeight;
       };
 
       let itemOffset = 0;
       let currentTableTop = tableTop;
       let capacity = firstPageCapacity;
       let tableBottom = tableTop;
+      const contactsHeight = contactBlockHeight(
+        doc, pageWidth, contactEmail, "ReceiptRegular",
+      );
+      const thankYouText = `Thank you for choosing ${receipt.businessName}.`;
+      doc.font("ReceiptItalic").fontSize(8);
+      const thankYouHeight = doc.heightOfString(thankYouText, { width: pageWidth });
+      const footerHeight = 34 + contactsHeight + 8 + thankYouHeight + 4;
       while (itemOffset < receipt.lineItems.length) {
-        const itemCount = Math.min(
-          capacity,
-          receipt.lineItems.length - itemOffset,
+        const remainingItems = receipt.lineItems.length - itemOffset;
+        const rowsWithFooter = Math.max(
+          0,
+          Math.floor((pageBottom - currentTableTop - 22 - 10 - footerHeight) / rowHeight),
         );
-        tableBottom = drawTable(
-          currentTableTop,
-          itemOffset,
-          itemCount,
-          Math.max(minimumRows, itemCount),
-        );
+        let itemCount = Math.min(capacity, remainingItems);
+        if (remainingItems <= capacity && remainingItems > rowsWithFooter) {
+          if (itemCount === 1 && currentTableTop !== 72) {
+            addContinuationPage();
+            currentTableTop = 72;
+            capacity = continuationPageCapacity;
+            continue;
+          }
+          if (itemCount > 1) itemCount -= 1;
+        }
+        tableBottom = drawTable(currentTableTop, itemOffset, itemCount);
         itemOffset += itemCount;
 
         if (itemOffset < receipt.lineItems.length) {
-          doc.addPage();
-          doc
-            .font("ReceiptRegular")
-            .fontSize(14)
-            .fillColor(muted)
-            .text("RECEIPT CONTINUED", pageLeft, 38, {
-              width: pageWidth,
-              align: "right",
-            });
-          doc
-            .font("ReceiptRegular")
-            .fontSize(8)
-            .fillColor(ink)
-            .text(`#${receipt.receiptNumber}`, pageLeft, 42);
+          addContinuationPage();
           currentTableTop = 72;
           capacity = continuationPageCapacity;
         }
       }
 
-      const totalY = tableBottom + 20;
+      let totalY = tableBottom + 10;
+      if (totalY + footerHeight > pageBottom) {
+        addContinuationPage();
+        totalY = 72;
+      }
+      const totalColumnLeft = columns[columns.length - 2];
+      const totalColumnWidth = pageRight - totalColumnLeft;
       doc
         .font("ReceiptBold")
         .fontSize(8)
         .fillColor(ink)
-        .text("TOTAL", 420, totalY + 8, {
+        .text("TOTAL", totalColumnLeft - 76, totalY + 8, {
           width: 70,
           align: "right",
         });
-      doc.rect(496, totalY, 80, 25).fill(fill);
+      doc.rect(totalColumnLeft, totalY, totalColumnWidth, 25).fill(fill);
       doc
         .font("ReceiptBold")
         .fontSize(9)
         .fillColor(ink)
-        .text(money(receipt.totalAmount), 502, totalY + 8, {
-          width: 68,
+        .text(money(receipt.totalAmount), totalColumnLeft + 6, totalY + 8, {
+          width: totalColumnWidth - 12,
           align: "right",
         });
 
-      const footerY = Math.min(736, totalY + 88);
+      const contactEnd = drawContactBlock(doc, {
+        x: pageLeft,
+        y: totalY + 34,
+        width: pageWidth,
+        email: contactEmail,
+        font: "ReceiptRegular",
+      });
+      const footerY = contactEnd + 8;
       doc
         .font("ReceiptItalic")
         .fontSize(8)
         .fillColor(muted)
-        .text(`Thank you for choosing ${receipt.businessName}.`, pageLeft, footerY, {
+        .text(thankYouText, pageLeft, footerY, {
           width: pageWidth,
           align: "center",
-        });
-      doc
-        .font("ReceiptRegular")
-        .fontSize(18)
-        .fillColor(ink)
-        .text("THANK YOU", pageLeft, footerY + 18, {
-          width: pageWidth,
-          align: "center",
-          characterSpacing: 0.6,
         });
 
       return await new Promise<Buffer>((resolve, reject) => {

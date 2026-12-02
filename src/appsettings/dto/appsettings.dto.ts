@@ -1,6 +1,7 @@
 import { Type } from "class-transformer";
 import {
   IsNumber,
+  IsEmail,
   IsOptional,
   IsString,
   ValidateNested,
@@ -17,6 +18,10 @@ export class Settings {
   @IsOptional()
   @IsString()
   businessAddress?: string;
+
+  @IsOptional()
+  @IsEmail()
+  businessEmail?: string;
 
   @IsOptional()
   @IsString()

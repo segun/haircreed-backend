@@ -107,6 +107,9 @@ describe("Saved invoices", () => {
     expect(result.buffer.subarray(0, 4).toString()).toBe("%PDF");
     expect(result.invoice.invoiceNumber).toMatch(/^INV-20261202-[A-F0-9]{12}$/);
     expect(result.invoice.totalAmount).toBe("180.45");
+    expect(result.invoice.businessAddress).toBe(
+      "Lekki, Lagos\nsupport@haircreed.com",
+    );
     expect(result.invoice.lineAmounts).toEqual([
       { discountAmount: "20.05", lineTotal: "180.45" },
     ]);
@@ -162,6 +165,25 @@ describe("Saved invoices", () => {
       sql.includes("INSERT INTO `InvoiceSearchWords`"),
     );
     expect(index![1][0].some(([kind]: string[]) => kind === "C")).toBe(false);
+  });
+
+  it("snapshots the configured email when a new address has none", async () => {
+    const { service, pool } = makeService();
+    pool.query
+      .mockResolvedValueOnce([[]])
+      .mockResolvedValueOnce([
+        [
+          {
+            settings: JSON.stringify({ businessEmail: "hello@haircreed.com" }),
+          },
+        ],
+      ]);
+    const { invoice } = await service.create(
+      await validate(payload),
+      "admin-1",
+      "configured-email",
+    );
+    expect(invoice.businessAddress).toBe("Lekki, Lagos\nhello@haircreed.com");
   });
 
   it("regenerates using saved amounts and payment details", async () => {
@@ -222,7 +244,7 @@ describe("Saved invoices", () => {
     connection.query
       .mockResolvedValueOnce([{ affectedRows: 1 }])
       .mockResolvedValue([[]]);
-    pool.query.mockResolvedValueOnce([
+    pool.query.mockResolvedValueOnce([[]]).mockResolvedValueOnce([
       [
         {
           ...payload,

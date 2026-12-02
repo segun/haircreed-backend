@@ -25,6 +25,11 @@ import {
 } from "./dto/generate-invoice.dto";
 import { InvoiceCalculator } from "./invoice-calculator";
 import {
+  addressWithBusinessEmail,
+  businessEmailFromAddress,
+  configuredBusinessEmail,
+} from "../documents/business-contact";
+import {
   INVOICE_PAYMENT_DETAILS,
   INVOICE_PAYMENT_NOTE,
 } from "./invoice-payment-details";
@@ -125,6 +130,17 @@ export class InvoicesService {
     private readonly renderer: InvoiceRendererService,
   ) {}
 
+  private async completeBusinessAddress(address: string): Promise<string> {
+    if (businessEmailFromAddress(address))
+      return addressWithBusinessEmail(address);
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      "SELECT `settings` FROM `AppSettings` LIMIT 1",
+    );
+    const raw = rows[0]?.settings;
+    const settings = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return addressWithBusinessEmail(address, configuredBusinessEmail(settings));
+  }
+
   private async writeWords(
     connection: PoolConnection,
     invoiceId: string,
@@ -211,6 +227,9 @@ export class InvoicesService {
         );
       return { invoice: existing, buffer: await this.render(existing) };
     }
+    snapshot.businessAddress = await this.completeBusinessAddress(
+      snapshot.businessAddress,
+    );
     const { lines, total } = this.calculator.calculate(snapshot.lineItems);
     const now = Date.now();
     const invoice: StoredInvoice = {
@@ -297,6 +316,9 @@ export class InvoicesService {
     userId: string,
   ): Promise<StoredInvoice> {
     const snapshot = normalizedInput(input);
+    snapshot.businessAddress = await this.completeBusinessAddress(
+      snapshot.businessAddress,
+    );
     const { lines, total } = this.calculator.calculate(snapshot.lineItems);
     const lineAmounts = lines.map((line) => ({
       discountAmount: line.discountAmount.toFixed(2),

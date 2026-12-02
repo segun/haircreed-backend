@@ -8,6 +8,11 @@ import {
 import { createHash } from "crypto";
 import db, { id } from "../database/database";
 import { MailService } from "../mail/mail.service";
+import {
+  addressWithBusinessEmail,
+  businessEmailFromAddress,
+  configuredBusinessEmail,
+} from "../documents/business-contact";
 import { Receipt } from "../types";
 import { ResolveReceiptDraftDto } from "./dto/resolve-receipt-draft.dto";
 import { SendReceiptDto } from "./dto/send-receipt.dto";
@@ -82,7 +87,10 @@ export class ReceiptsService {
         receiptDate: now,
         status: "DRAFT",
         businessName: settings.businessName.trim(),
-        businessAddress: settings.businessAddress.trim(),
+        businessAddress: addressWithBusinessEmail(
+          settings.businessAddress,
+          configuredBusinessEmail(settings),
+        ),
         ...(settings.businessLogo
           ? { businessLogo: settings.businessLogo }
           : {}),
@@ -192,6 +200,16 @@ export class ReceiptsService {
       throw this.notFound("CUSTOMER_NOT_FOUND", "Customer not found");
     }
 
+    let businessAddress = request.businessAddress.trim();
+    if (!businessEmailFromAddress(businessAddress)) {
+      const settingsResponse = await db.query({ AppSettings: {} });
+      businessAddress = addressWithBusinessEmail(
+        businessAddress,
+        configuredBusinessEmail(settingsResponse.AppSettings[0]?.settings),
+      );
+    } else {
+      businessAddress = addressWithBusinessEmail(businessAddress);
+    }
     const calculation = this.calculator.calculate(request.lineItems);
     const renderTimestamp = Date.now();
     const recipientEmail = request.recipientEmail.trim();
@@ -199,7 +217,7 @@ export class ReceiptsService {
       receiptNumber: receipt.receiptNumber,
       receiptDate: request.receiptDate,
       businessName: request.businessName.trim(),
-      businessAddress: request.businessAddress.trim(),
+      businessAddress,
       businessLogo: request.businessLogo,
       customerName: customer.fullName,
       customerEmail: recipientEmail,
