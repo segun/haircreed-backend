@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { AuthenticatedPrincipal } from '../types';
-import { UsersService } from '../users/users.service';
+import { AuthService } from './auth.service';
 import { getJwtSecret } from './jwt.config';
 
 export interface AccessTokenClaims {
@@ -14,7 +14,7 @@ export interface AccessTokenClaims {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(private readonly usersService: UsersService) {
+  constructor(private readonly authService: AuthService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -28,9 +28,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('The access token has no subject');
     }
 
-    const user = await this.usersService.findOneById(payload.sub);
+    const user = await this.authService.findActivePrincipal(payload.sub);
     if (!user) {
-      throw new UnauthorizedException('The access token user no longer exists');
+      throw new UnauthorizedException('The account for this access token is unavailable');
     }
 
     return {

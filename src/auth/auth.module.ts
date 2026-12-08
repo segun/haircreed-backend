@@ -4,7 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
-import { UsersModule } from '../users/users.module';
+import { DatabaseModule } from '../database/database.module';
 import { ReadAuthGuard } from '../database-reads/read-auth.guard';
 import { getJwtExpiresIn, getJwtSecret } from './jwt.config';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -13,7 +13,7 @@ import { JwtStrategy } from './jwt.strategy';
 @Global()
 @Module({
   imports: [
-    UsersModule,
+    DatabaseModule,
     PassportModule,
     JwtModule.registerAsync({
       useFactory: () => ({
